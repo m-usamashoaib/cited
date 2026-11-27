@@ -2,7 +2,7 @@ import "server-only";
 import { Binary, ObjectId } from "mongodb";
 import { chunkPages } from "./chunk";
 import { config } from "./config";
-import { collections, type DocumentRecord } from "./db";
+import { collections, VECTOR_INDEX, type DocumentRecord } from "./db";
 import { embedDocumentChunks } from "./gemini";
 import { PdfError, readPdfPages } from "./pdf";
 
@@ -50,9 +50,31 @@ export async function ingestPdf({ owner, name, bytes, keepForever = false }: Ing
   const c = await collections();
   await c.chunks.insertMany(chunks.map((ch, i) => ({ docId: _id, ...ch, embedding: vectors[i], ...expiry })));
   await c.files.insertOne({ _id, data: new Binary(bytes), ...expiry });
-  // The document goes in last, so it never shows up in a list before its chunks exist.
+  await waitUntilSearchable(_id, vectors[0]);
+  // The document goes in last, so it never shows up in a list before its chunks can be searched.
   await c.documents.insertOne(doc);
   return doc;
+}
+
+/**
+ * Atlas Vector Search indexes new data a few seconds after it's written. Wait
+ * for this document's chunks to appear, so a question asked straight after
+ * upload doesn't search an empty index.
+ */
+async function waitUntilSearchable(docId: ObjectId, probe: number[], timeoutMs = 30_000) {
+  const { chunks } = await collections();
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const hits = await chunks
+      .aggregate([
+        { $vectorSearch: { index: VECTOR_INDEX, path: "embedding", queryVector: probe, numCandidates: 10, limit: 1, filter: { docId } } },
+        { $project: { _id: 1 } },
+      ])
+      .toArray();
+    if (hits.length) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  // Give up waiting rather than fail the upload; the ask route retries briefly too.
 }
 
 export async function deleteDocument(id: ObjectId) {

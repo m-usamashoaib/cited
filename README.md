@@ -4,7 +4,7 @@ Upload a PDF and ask questions about it. Answers come **only from the document**
 
 Built with **Next.js 16, TypeScript, MongoDB Atlas Vector Search and Google Gemini**, as a retrieval-augmented generation (RAG) app.
 
-**🔗 Live demo:** _coming soon_ · **👤 Author:** [Muhammad Usama Shoaib](https://m-usamashoaib.github.io)
+**🔗 Live demo:** [cited-green.vercel.app](https://cited-green.vercel.app) · **👤 Author:** [Muhammad Usama Shoaib](https://m-usamashoaib.github.io)
 
 ![Next.js](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6) ![MongoDB](https://img.shields.io/badge/MongoDB-Atlas%20Vector%20Search-47a248) ![Gemini](https://img.shields.io/badge/Google-Gemini-4285f4) ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -45,6 +45,7 @@ Design choices worth calling out:
 - **Only the citations the model actually used** are shown under an answer, and `[n]` markers that don't match a real excerpt are dropped rather than rendered.
 - **Model output is rendered as React nodes**, never as HTML, so a malicious PDF can't inject markup.
 - **Nothing is half-saved:** a document record is written only after its chunks and file are stored.
+- **No empty-index race:** Atlas indexes new vectors a few seconds after they're written, so an upload finishes only once its chunks are searchable, and retrieval retries briefly for brand-new documents.
 
 ## Tech stack
 

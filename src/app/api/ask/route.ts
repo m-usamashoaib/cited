@@ -42,6 +42,13 @@ export async function POST(request: Request) {
     return Response.json({ error: message }, { status });
   }
 
+  if (sources.length === 0) {
+    return Response.json(
+      { error: "This document is still being indexed. Try again in a few seconds." },
+      { status: 503 },
+    );
+  }
+
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {

@@ -27,21 +27,29 @@ export async function retrieve(docId: ObjectId, question: string, history: Turn[
 
   const vector = await embedQuery(query);
   const { chunks } = await collections();
-  const hits = await chunks
-    .aggregate<{ page: number; text: string; score: number }>([
-      {
-        $vectorSearch: {
-          index: VECTOR_INDEX,
-          path: "embedding",
-          queryVector: vector,
-          numCandidates: TOP_K * 20,
-          limit: TOP_K,
-          filter: { docId },
+  const search = () =>
+    chunks
+      .aggregate<{ page: number; text: string; score: number }>([
+        {
+          $vectorSearch: {
+            index: VECTOR_INDEX,
+            path: "embedding",
+            queryVector: vector,
+            numCandidates: TOP_K * 20,
+            limit: TOP_K,
+            filter: { docId },
+          },
         },
-      },
-      { $project: { _id: 0, page: 1, text: 1, score: { $meta: "vectorSearchScore" } } },
-    ])
-    .toArray();
+        { $project: { _id: 0, page: 1, text: 1, score: { $meta: "vectorSearchScore" } } },
+      ])
+      .toArray();
+
+  let hits = await search();
+  // A document uploaded seconds ago may not be in the search index yet; wait briefly.
+  for (let i = 0; hits.length === 0 && i < 5; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    hits = await search();
+  }
   return hits.map((h, i) => ({ n: i + 1, ...h }));
 }
 
